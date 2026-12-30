@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<metadata xmlns="http://www.demandware.com/xml/impex/metadata/2006-10-31">
+    <type-extension type-id="Basket">
+        <custom-attribute-definitions>
+            <attribute-definition attribute-id="markitplaceId">
+                <display-name xml:lang="x-default">Markitplace Id</display-name>
+                <type>string</type>
+                <mandatory-flag>false</mandatory-flag>
+                <externally-managed-flag>false</externally-managed-flag>
+            </attribute-definition>
+        </custom-attribute-definitions>
+        <group-definitions>
+            <attribute-group group-id="Markitplace">
+                <display-name xml:lang="x-default">Markitplace</display-name>
+                <attribute attribute-id="markitplaceId"/>
+            </attribute-group>
+        </group-definitions>
+    </type-extension>
+    <type-extension type-id="Order">
+        <custom-attribute-definitions>
+            <attribute-definition attribute-id="markitplaceId">
+                <display-name xml:lang="x-default">Markitplace Id</display-name>
+                <type>string</type>
+                <mandatory-flag>false</mandatory-flag>
+                <externally-managed-flag>false</externally-managed-flag>
+            </attribute-definition>
+            <attribute-definition attribute-id="markitplaceReturns">
+                <display-name xml:lang="x-default">Markitplace Returns</display-name>
+                <description xml:lang="x-default">Total units returned so far, for example 701642854784M:1. Separate products with commas.</description>
+                <type>string</type>
+                <mandatory-flag>false</mandatory-flag>
+                <externally-managed-flag>false</externally-managed-flag>
+            </attribute-definition>
+            <attribute-definition attribute-id="markitplaceReturnsSent">
+                <display-name xml:lang="x-default">Markitplace Returns Sent</display-name>
+                <description xml:lang="x-default">Filled in by the Markitplace job. Do not edit.</description>
+                <type>string</type>
+                <mandatory-flag>false</mandatory-flag>
+                <externally-managed-flag>false</externally-managed-flag>
+            </attribute-definition>
+        </custom-attribute-definitions>
+        <group-definitions>
+            <attribute-group group-id="Markitplace">
+                <display-name xml:lang="x-default">Markitplace</display-name>
+                <attribute attribute-id="markitplaceId"/>
+                <attribute attribute-id="markitplaceReturns"/>
+                <attribute attribute-id="markitplaceReturnsSent"/>
+            </attribute-group>
+        </group-definitions>
+    </type-extension>
+    <type-extension type-id="SitePreferences">
+        <custom-attribute-definitions>
+            <attribute-definition attribute-id="markitplaceApiUrls">
+                <display-name xml:lang="x-default">Markitplace API URLs</display-name>
+                <description xml:lang="x-default">HTTPS URLs separated by commas. Leave it empty to use production.</description>
+                <type>string</type>
+                <mandatory-flag>false</mandatory-flag>
+                <externally-managed-flag>false</externally-managed-flag>
+            </attribute-definition>
+            <attribute-definition attribute-id="markitplaceSecret">
+                <display-name xml:lang="x-default">Markitplace Secret</display-name>
+                <description xml:lang="x-default">Provided by Markitplace. Signs purchases and returns.</description>
+                <type>password</type>
+                <mandatory-flag>false</mandatory-flag>
+                <externally-managed-flag>false</externally-managed-flag>
+            </attribute-definition>
+        </custom-attribute-definitions>
+        <group-definitions>
+            <attribute-group group-id="Markitplace">
+                <display-name xml:lang="x-default">Markitplace</display-name>
+                <attribute attribute-id="markitplaceApiUrls"/>
+                <attribute attribute-id="markitplaceSecret"/>
+            </attribute-group>
+        </group-definitions>
+    </type-extension>
+</metadata>

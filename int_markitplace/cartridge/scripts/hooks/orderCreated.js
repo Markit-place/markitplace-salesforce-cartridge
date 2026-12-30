@@ -3,26 +3,20 @@
 /**
  * Notify Markitplace when an order is placed from a Markitplace checkout.
  *
- * Magento parity: dual-POST to staging + production public API. The env that
- * did not create the checkout soft-fails with "not found".
+ * Sent to every API in the markitplaceApiUrls site preference. An API that did
+ * not create the checkout answers "not found".
  *
  * Registered for:
  * - app.order.created (SFRA storefront — primary Markitplace path)
  * - dw.ocapi.shop.order.afterPOST (OCAPI / SCAPI order create)
  */
 
-var HTTPClient = require('dw/net/HTTPClient');
-var Site = require('dw/system/Site');
 var Logger = require('dw/system/Logger');
 var Status = require('dw/system/Status');
 
+var api = require('~/cartridge/scripts/markitplace/api');
+
 var log = Logger.getLogger('markitplace', 'MarkitplacePurchase');
-
-var PURCHASE_URLS = [
-    'https://apiv2.markit.place/checkout/purchase'
-];
-
-var HTTP_TIMEOUT_MS = 10000;
 
 /**
  * @param {dw.order.Order} order
@@ -37,17 +31,6 @@ function getMarkitplaceId(order) {
         return null;
     }
     return String(mid);
-}
-
-/**
- * @returns {string}
- */
-function getStoreDomain() {
-    var host = Site.getCurrent().getHttpsHostName();
-    if (!host) {
-        host = Site.getCurrent().getHttpHostName();
-    }
-    return 'https://' + host;
 }
 
 /**
@@ -75,7 +58,8 @@ function buildPurchasedProducts(order) {
 
         products.push({
             sku: sku,
-            price: price,
+            // adjustedPrice and price are for the whole line, not for one unit.
+            price: quantity > 0 ? Math.round((price / quantity) * 10000) / 10000 : price,
             quantity: quantity
         });
     });
@@ -90,18 +74,15 @@ function buildPurchasedProducts(order) {
  */
 function postPurchase(url, body, orderNo) {
     try {
-        var client = new HTTPClient();
-        client.setTimeout(HTTP_TIMEOUT_MS);
-        client.open('POST', url);
-        client.setRequestHeader('Content-Type', 'application/json');
-        client.send(body);
+        var response = api.post(url, body);
+        var isAccepted = response.status >= 200 && response.status < 300;
 
-        log.info(
+        log[isAccepted ? 'info' : 'error'](
             'Markitplace purchase notify order={0} url={1} status={2} body={3}',
             orderNo,
             url,
-            String(client.statusCode),
-            client.text || ''
+            String(response.status),
+            response.text
         );
     } catch (e) {
         log.error(
@@ -127,7 +108,7 @@ function notifyMarkitplace(order) {
     }
 
     var payload = {
-        storeDomain: getStoreDomain(),
+        storeDomain: api.getStoreDomain(),
         externalCartId: markitplaceId,
         purchasedProducts: buildPurchasedProducts(order)
     };
@@ -141,8 +122,8 @@ function notifyMarkitplace(order) {
         String(payload.purchasedProducts.length)
     );
 
-    PURCHASE_URLS.forEach(function (url) {
-        postPurchase(url, body, orderNo);
+    api.getApiUrls().forEach(function (url) {
+        postPurchase(url + '/checkout/purchase', body, orderNo);
     });
 }
 
