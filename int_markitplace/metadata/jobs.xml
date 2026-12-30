@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Replace RefArch with your site ID before importing. -->
+<jobs xmlns="http://www.demandware.com/xml/impex/jobs/2015-07-01">
+    <job job-id="Markitplace-SendReturns" priority="0">
+        <description>Reports returned and cancelled Markitplace orders</description>
+        <parameters/>
+        <flow>
+            <context site-id="RefArch"/>
+            <step step-id="SendReturns" type="custom.MarkitplaceSendReturns" enforce-restart="false">
+                <description/>
+                <parameters>
+                    <parameter name="DaysBack">7</parameter>
+                </parameters>
+            </step>
+        </flow>
+        <rules/>
+        <triggers/>
+    </job>
+</jobs>

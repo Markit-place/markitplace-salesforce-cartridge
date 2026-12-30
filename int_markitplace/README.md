@@ -1,11 +1,12 @@
 # int_markitplace
 
-Thin Salesforce B2C Commerce cartridge for SFRA. Version **1.0.0**.
+Thin Salesforce B2C Commerce cartridge for SFRA. Version **1.1.0**.
 
-It does two things:
+It does three things:
 
 1. **Affiliate checkout** — `Markitplace-Checkout` adds the products from a Markitplace redirect to the shopper’s SFRA session cart.
 2. **Purchase notification** — when that checkout becomes an order, the cartridge POSTs the sale to Markitplace.
+3. **Returns** — a scheduled job reports returned and cancelled units, so their commissions can be taken back.
 
 Catalog and coupon sync do not use this cartridge. Those run through Commerce APIs configured with your Markitplace contact.
 
@@ -27,9 +28,13 @@ The instance must end up with:
 Cartridges/{codeVersion}/int_markitplace/package.json
 Cartridges/{codeVersion}/int_markitplace/hooks.json
 Cartridges/{codeVersion}/int_markitplace/README.md
+Cartridges/{codeVersion}/int_markitplace/steptypes.json
 Cartridges/{codeVersion}/int_markitplace/cartridge/controllers/Markitplace.js
 Cartridges/{codeVersion}/int_markitplace/cartridge/scripts/checkout/checkoutHelpers.js
 Cartridges/{codeVersion}/int_markitplace/cartridge/scripts/hooks/orderCreated.js
+Cartridges/{codeVersion}/int_markitplace/cartridge/scripts/jobs/sendReturns.js
+Cartridges/{codeVersion}/int_markitplace/cartridge/scripts/markitplace/api.js
+Cartridges/{codeVersion}/int_markitplace/cartridge/scripts/markitplace/returns.js
 ```
 
 If you create an empty code version, upload only this cartridge, and activate it, the storefront breaks with `Pipeline not found (Cart|Checkout)`. SFRA controllers are missing from the active version. That is not a Markitplace defect.
@@ -90,18 +95,25 @@ That order matters. `checkoutHelpers.js` in this cartridge wraps SFRA `placeOrde
 
 Save. Repeat only for other sites that will accept Markitplace checkouts.
 
-## 3. Create the `markitplaceId` attribute
+## 3. Import the attributes and set the preferences
 
-Checkout stamps a correlation id on the basket. The purchase hook reads that id from the order.
+Import `metadata/system-objecttype-extensions.xml`:
 
-1. Business Manager → **Administration → Site Development → System Object Types**.
-2. Edit **Basket** → **Attribute Definitions → New**.
-   - ID: `markitplaceId` (API name `c_markitplaceId`)
-   - Display name: `Markitplace Id`
-   - Type: **String**
-3. Edit **Order** and create the same attribute.
-4. On **Order** → **Attribute Grouping**, add `markitplaceId` to a group (create one named `Markitplace` if you need a new group) so the value shows on order details.
-5. Save and replicate if your instance asks you to.
+1. Business Manager → **Administration → Site Development → Import & Export**.
+2. Upload the file, then import it under **Meta Data**.
+
+It adds these attributes. A `markitplaceId` you created by hand for version 1.0.0 is kept.
+
+| Object | Attribute | Use |
+| --- | --- | --- |
+| Basket, Order | `markitplaceId` | Links the order to the Markitplace checkout |
+| Order | `markitplaceReturns` | Total units returned so far, filled in by you or your order system |
+| Order | `markitplaceReturnsSent` | What was already reported. Only the job writes it |
+| Order | `markitplaceReturnsFailingSince` | Since when a return could not be sent. Only the job writes it |
+| Site preferences | `markitplaceApiUrls` | API URLs, starting with `https://`. Leave it empty to use `https://apiv2.markit.place`. Invalid URLs are ignored and logged |
+| Site preferences | `markitplaceSecret` | Secret that signs purchases and returns |
+
+Then open **Merchant Tools → Site Preferences → Custom Site Preferences → Markitplace** and enter the secret your Markitplace contact gave you. Do it for each site that accepts Markitplace checkouts, and replicate if your instance asks you to.
 
 ## 4. Activate the code version
 
@@ -135,11 +147,7 @@ Invalid coupons are logged and ignored. Products still go to the cart. Existing 
 
 ## Purchase notification
 
-When an order has `order.custom.markitplaceId`, the cartridge POSTs JSON to:
-
-```text
-https://apiv2.markit.place/checkout/purchase
-```
+When an order has `order.custom.markitplaceId`, the cartridge POSTs JSON to `/checkout/purchase` on each API URL:
 
 ```json
 {
@@ -151,7 +159,7 @@ https://apiv2.markit.place/checkout/purchase
 }
 ```
 
-`storeDomain` comes from the site HTTPS host and must match the storefront domain you gave Markitplace. The payload is the store domain, the correlation id, and line items (SKU, price, quantity). Orders without `markitplaceId` are skipped. HTTP errors are logged and do not block checkout.
+`storeDomain` comes from the site HTTPS host and must match the storefront domain you gave Markitplace. The payload is the store domain, the correlation id, and line items (SKU, unit price, quantity). It is signed when the secret is set. Orders without `markitplaceId` are skipped. HTTP errors are logged and do not block checkout.
 
 Hooks:
 
@@ -163,6 +171,56 @@ Hooks:
 If callouts fail on certificates, import the Markitplace API certificate in Business Manager → **Administration → Operations → Private Keys and Certificates**.
 
 After a test order, open it in Business Manager (**Merchant Tools → Ordering → Orders**) and confirm **Markitplace Id** is set. Logs use the `markitplace` / `MarkitplacePurchase` category.
+
+## Returns
+
+### Create the job
+
+1. Open `metadata/jobs.xml` and replace `RefArch` with your site ID.
+2. Business Manager → **Administration → Operations → Import & Export** → upload and import it under **Jobs**.
+3. **Administration → Operations → Jobs → Markitplace-SendReturns → Schedule and History**: run it every 15 minutes and enable it.
+
+You can also create the job by hand: add the step `custom.MarkitplaceSendReturns` with your site as the scope. If the step is not listed, activate the code version again.
+
+### Report a return
+
+- **Some units:** open the order → **Attributes** → set **Markitplace Returns** to the **total** returned so far, for example `701642854784M:1`. If a second unit comes back later, change it to `701642854784M:2`. Separate products with commas. Your order system can fill in the same attribute, `c_markitplaceReturns`.
+- **The whole order:** set the order status to **Cancelled**. Nothing else is needed.
+
+Use the product ID shown in the order. Lowering the total does not undo a return that was already sent.
+
+The job looks at orders modified in the last 7 days (`DaysBack`). It ends in error if something could not be sent, including when no API knows the checkout. The next runs try again for 30 days. Details are in the `markitplace` / `MarkitplaceReturns` log.
+
+### Report returns from an external order system
+
+If returns are managed outside B2C Commerce, that system can call the API directly:
+
+```text
+POST https://apiv2.markit.place/checkout/refund
+Content-Type: application/json
+X-Markitplace-Signature: t=<unix seconds>,v1=<signature>
+```
+
+```json
+{
+  "storeDomain": "https://{storefront-https-host}",
+  "externalCartId": "<markitplaceId of the order>",
+  "externalRefundId": "<unique id of the return>",
+  "refundedProducts": [{ "sku": "701642854784M", "quantity": 1 }]
+}
+```
+
+The signature is the hexadecimal HMAC-SHA256 of `<t>.<body>` with the secret. It expires after 5 minutes, so sign each attempt again.
+
+| Response | Meaning |
+| --- | --- |
+| `200` | Accepted, or already received with the same `externalRefundId` |
+| `400` | Invalid request. Do not retry |
+| `401` | Wrong signature, secret or store domain |
+| `404` | Checkout not found |
+| `409` | The purchase is not recorded yet. Try again later |
+
+**Use the job or direct calls, not both.** Their return ids are different, so the same unit could be counted twice. If you use direct calls, do not schedule the job.
 
 ## If the storefront shows “Pipeline not found”
 
@@ -189,5 +247,5 @@ Send your Markitplace contact:
 
 1. The exact URL you tested
 2. The storefront or HTTP error text
-3. SFCC log lines for `markitplace`, `MarkitplaceCheckout`, or `MarkitplacePurchase`
+3. SFCC log lines for `markitplace`, `MarkitplaceCheckout`, `MarkitplacePurchase`, or `MarkitplaceReturns`
 4. The active code version contents and the site cartridge path

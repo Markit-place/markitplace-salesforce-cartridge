@@ -37,7 +37,7 @@ jobs:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           {
-            echo "SFRA cartridge for Markitplace affiliate checkout and purchase notification."
+            echo "SFRA cartridge for Markitplace affiliate checkout, purchase and return notifications."
             echo
             echo "Download \`int_markitplace-${VERSION}.zip\` and upload the \`int_markitplace\` folder into an existing SFRA code version. Install steps are in \`int_markitplace/README.md\` inside the zip."
             echo

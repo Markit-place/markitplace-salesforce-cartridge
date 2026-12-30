@@ -1,0 +1,41 @@
+{
+  "step-types": {
+    "script-module-step": [
+      {
+        "@type-id": "custom.MarkitplaceSendReturns",
+        "@supports-parallel-execution": "false",
+        "@supports-site-context": "true",
+        "@supports-organization-context": "false",
+        "description": "Reports returned and cancelled units of Markitplace orders",
+        "module": "int_markitplace/cartridge/scripts/jobs/sendReturns.js",
+        "function": "execute",
+        "timeout-in-seconds": "1800",
+        "parameters": {
+          "parameter": [
+            {
+              "@name": "DaysBack",
+              "@type": "long",
+              "@required": "false",
+              "description": "Looks at orders modified in the last days. Default: 7",
+              "default-value": "7",
+              "min-value": "1",
+              "max-value": "90"
+            }
+          ]
+        },
+        "status-codes": {
+          "status": [
+            {
+              "@code": "OK",
+              "description": "Everything pending was sent"
+            },
+            {
+              "@code": "ERROR",
+              "description": "Something could not be sent. The next run tries again"
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
