@@ -122,7 +122,11 @@ function notifyMarkitplace(order) {
         String(payload.purchasedProducts.length)
     );
 
-    api.getApiUrls().forEach(function (url) {
+    var urls = api.getApiUrls();
+    if (!urls.length) {
+        log.error('Purchase of order {0} not sent: markitplaceApiUrls has no valid URL', orderNo);
+    }
+    urls.forEach(function (url) {
         postPurchase(url + '/checkout/purchase', body, orderNo);
     });
 }
