@@ -18,6 +18,9 @@ var log = Logger.getLogger('markitplace', 'MarkitplaceReturns');
 
 var DAY_MS = 24 * 60 * 60 * 1000;
 
+// How long an order with unsent returns is retried, even if it does not change.
+var RETRY_DAYS = 30;
+
 /**
  * @param {dw.order.Order} order
  * @returns {Object} Units ordered by product
@@ -38,7 +41,8 @@ function getOrderedUnits(order) {
 /**
  * @param {dw.order.Order} order
  * @param {{sku: string, unit: number}} item
- * @returns {boolean} Whether every API accepted it or does not know the checkout
+ * @returns {boolean} Whether one API accepted it and the others, if any, do not
+ *     know the checkout
  */
 function sendUnit(order, item) {
     var refundId = [order.getOrderNo(), item.sku, item.unit].join(':');
@@ -49,18 +53,17 @@ function sendUnit(order, item) {
         refundedProducts: [{ sku: item.sku, quantity: 1 }]
     });
 
-    return api.getApiUrls().map(function (url) {
+    var statuses = api.getApiUrls().map(function (url) {
         try {
             var response = api.post(url + '/checkout/refund', body);
-            var isDone = response.status === 200 || response.status === 404;
-            log[isDone ? 'info' : 'error'](
+            log[response.status === 200 ? 'info' : 'error'](
                 'Markitplace return {0} url={1} status={2} body={3}',
                 refundId,
                 url,
                 String(response.status),
                 response.text
             );
-            return isDone;
+            return response.status;
         } catch (e) {
             log.error(
                 'ERROR sending return {0} to {1}: {2}',
@@ -68,9 +71,34 @@ function sendUnit(order, item) {
                 url,
                 e.message || e
             );
-            return false;
+            return 0;
         }
-    }).every(Boolean);
+    });
+    return statuses.indexOf(200) !== -1 && statuses.every(function (status) {
+        return status === 200 || status === 404;
+    });
+}
+
+/**
+ * Saves what was sent, and since when the order has returns that could not be.
+ * @param {dw.order.Order} order
+ * @param {Object} sentTotals
+ * @param {number} sentUnits Units sent in this run
+ * @param {boolean} isFailing
+ */
+function saveProgress(order, sentTotals, sentUnits, isFailing) {
+    var wasFailing = !!order.custom.markitplaceReturnsFailingSince;
+    if (!sentUnits && isFailing === wasFailing) {
+        return;
+    }
+    Transaction.wrap(function () {
+        if (sentUnits) {
+            order.custom.markitplaceReturnsSent = returns.formatTotals(sentTotals);
+        }
+        if (isFailing !== wasFailing) {
+            order.custom.markitplaceReturnsFailingSince = isFailing ? new Date() : null;
+        }
+    });
 }
 
 /**
@@ -97,6 +125,7 @@ function processOrder(order) {
     if (pending.units.length && !api.getSecret()) {
         log.error('Set the Markitplace secret in the site preferences to send returns');
         result.problems += 1;
+        saveProgress(order, pending.sent, 0, true);
         return result;
     }
 
@@ -114,11 +143,7 @@ function processOrder(order) {
         }
     });
 
-    if (result.sent) {
-        Transaction.wrap(function () {
-            order.custom.markitplaceReturnsSent = returns.formatTotals(pending.sent);
-        });
-    }
+    saveProgress(order, pending.sent, result.sent, result.sent < pending.units.length);
     return result;
 }
 
@@ -129,6 +154,7 @@ function processOrder(order) {
 exports.execute = function (parameters) {
     var days = Number(parameters && parameters.DaysBack) || 7;
     var since = new Date(Date.now() - days * DAY_MS);
+    var failingSince = new Date(Date.now() - RETRY_DAYS * DAY_MS);
     var sent = 0;
     var problems = 0;
 
@@ -148,8 +174,9 @@ exports.execute = function (parameters) {
                 );
             }
         },
-        'custom.markitplaceId != NULL AND lastModified >= {0}',
-        since
+        'custom.markitplaceId != NULL AND (lastModified >= {0} OR custom.markitplaceReturnsFailingSince >= {1})',
+        since,
+        failingSince
     );
 
     var message = sent + ' returned unit(s) sent, ' + problems + ' problem(s)';

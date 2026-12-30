@@ -8,7 +8,10 @@
 var HTTPClient = require('dw/net/HTTPClient');
 var Mac = require('dw/crypto/Mac');
 var Encoding = require('dw/crypto/Encoding');
+var Logger = require('dw/system/Logger');
 var Site = require('dw/system/Site');
+
+var log = Logger.getLogger('markitplace', 'MarkitplaceApi');
 
 var DEFAULT_API_URL = 'https://apiv2.markit.place';
 var HTTP_TIMEOUT_MS = 10000;
@@ -24,19 +27,27 @@ function getPreference(id) {
 
 /**
  * Site preference markitplaceApiUrls: HTTPS URLs separated by commas, spaces
- * or new lines. Production is used when it is empty.
+ * or new lines. Production is used only when it is empty, so a mistyped staging
+ * URL never sends its orders to production.
  * @returns {Array<string>}
  */
 function getApiUrls() {
-    var urls = getPreference('markitplaceApiUrls')
+    var value = getPreference('markitplaceApiUrls');
+    if (!value) {
+        return [DEFAULT_API_URL];
+    }
+    return value
         .split(/[\s,]+/)
         .filter(function (url) {
-            return url.indexOf('https://') === 0;
+            var isValid = /^https:\/\/[^/]/.test(url);
+            if (url && !isValid) {
+                log.error('Ignored API URL {0}: it must start with https://', url);
+            }
+            return isValid;
         })
         .map(function (url) {
             return url.replace(/\/+$/, '');
         });
-    return urls.length ? urls : [DEFAULT_API_URL];
 }
 
 /**

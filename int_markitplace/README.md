@@ -109,7 +109,8 @@ It adds these attributes. A `markitplaceId` you created by hand for version 1.0.
 | Basket, Order | `markitplaceId` | Links the order to the Markitplace checkout |
 | Order | `markitplaceReturns` | Total units returned so far, filled in by you or your order system |
 | Order | `markitplaceReturnsSent` | What was already reported. Only the job writes it |
-| Site preferences | `markitplaceApiUrls` | API URLs. Leave it empty to use `https://apiv2.markit.place` |
+| Order | `markitplaceReturnsFailingSince` | Since when a return could not be sent. Only the job writes it |
+| Site preferences | `markitplaceApiUrls` | API URLs, starting with `https://`. Leave it empty to use `https://apiv2.markit.place`. Invalid URLs are ignored and logged |
 | Site preferences | `markitplaceSecret` | Secret that signs purchases and returns |
 
 Then open **Merchant Tools → Site Preferences → Custom Site Preferences → Markitplace** and enter the secret your Markitplace contact gave you. Do it for each site that accepts Markitplace checkouts, and replicate if your instance asks you to.
@@ -188,7 +189,7 @@ You can also create the job by hand: add the step `custom.MarkitplaceSendReturns
 
 Use the product ID shown in the order. Lowering the total does not undo a return that was already sent.
 
-The job looks at orders modified in the last 7 days (`DaysBack`). It ends in error if something could not be sent, and the next run tries again. Details are in the `markitplace` / `MarkitplaceReturns` log.
+The job looks at orders modified in the last 7 days (`DaysBack`). It ends in error if something could not be sent, including when no API knows the checkout. The next runs try again for 30 days. Details are in the `markitplace` / `MarkitplaceReturns` log.
 
 ### Report returns from an external order system
 
